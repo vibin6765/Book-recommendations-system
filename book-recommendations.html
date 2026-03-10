@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PageMind — AI Book Recommendations</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #0f0e0c;
+    --paper: #faf6f0;
+    --cream: #f2ebe0;
+    --tan: #e8ddd0;
+    --rust: #c0542a;
+    --rust-light: #e8866a;
+    --gold: #b8923a;
+    --gold-light: #d4ab5a;
+    --sage: #4a6356;
+    --sage-light: #7a9e8e;
+    --muted: #8a7d6e;
+    --border: #d8cfc4;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── GRAIN OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.6;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 48px;
+    border-bottom: 1px solid var(--border);
+    background: var(--paper);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .logo span { color: var(--rust); font-style: italic; }
+
+  .tagline {
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 80px 48px 60px;
+    max-width: 860px;
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--rust);
+    font-weight: 500;
+    margin-bottom: 24px;
+    padding: 6px 16px;
+    border: 1px solid var(--rust);
+    border-radius: 100px;
+  }
+  .hero-eyebrow::before { content: '◆'; font-size: 0.5rem; }
+
+  .hero h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.6rem, 6vw, 4.2rem);
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    margin-bottom: 20px;
+  }
+
+  .hero h1 em {
+    font-style: italic;
+    color: var(--rust);
+    position: relative;
+  }
+  .hero h1 em::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    left: 0; right: 0;
+    height: 3px;
+    background: var(--rust);
+    border-radius: 2px;
+    opacity: 0.4;
+  }
+
+  .hero p {
+    font-size: 1.05rem;
+    color: var(--muted);
+    line-height: 1.7;
+    max-width: 520px;
+    margin: 0 auto 40px;
+    font-weight: 300;
+  }
+
+  /* ── SEARCH BOX ── */
+  .search-container {
+    max-width: 620px;
+    margin: 0 auto 48px;
+    position: relative;
+  }
+
+  .search-wrap {
+    display: flex;
+    background: white;
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  .search-wrap:focus-within {
+    border-color: var(--rust);
+    box-shadow: 0 4px 24px rgba(192, 84, 42, 0.14);
+  }
+
+  #searchInput {
+    flex: 1;
+    border: none;
+    outline: none;
+    padding: 16px 20px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    background: transparent;
+    color: var(--ink);
+  }
+  #searchInput::placeholder { color: var(--muted); }
+
+  #searchBtn {
+    background: var(--rust);
+    color: white;
+    border: none;
+    padding: 0 28px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background 0.2s;
+    white-space: nowrap;
+  }
+  #searchBtn:hover { background: #a84523; }
+
+  /* Autocomplete dropdown */
+  #autocomplete {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0; right: 0;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+    z-index: 200;
+    max-height: 280px;
+    overflow-y: auto;
+    display: none;
+  }
+  .ac-item {
+    padding: 12px 20px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    border-bottom: 1px solid var(--cream);
+    transition: background 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .ac-item:last-child { border-bottom: none; }
+  .ac-item:hover { background: var(--cream); }
+  .ac-genre { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* ── GENRE PILLS ── */
+  .genre-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 64px;
+  }
+
+  .genre-pill {
+    padding: 7px 18px;
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.18s;
+    background: transparent;
+    color: var(--ink);
+  }
+  .genre-pill:hover, .genre-pill.active {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+  .genre-pill.active { background: var(--rust); border-color: var(--rust); }
+
+  /* ── RESULTS SECTION ── */
+  #resultsSection {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 48px 80px;
+    display: none;
+  }
+
+  .results-header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 36px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .results-header h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+  .results-header h2 em { font-style: italic; color: var(--rust); }
+
+  .match-label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ── BOOK CARDS ── */
+  .books-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 24px;
+  }
+
+  .book-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 28px;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: cardReveal 0.45s forwards;
+  }
+  .book-card:nth-child(1) { animation-delay: 0.05s; }
+  .book-card:nth-child(2) { animation-delay: 0.10s; }
+  .book-card:nth-child(3) { animation-delay: 0.15s; }
+  .book-card:nth-child(4) { animation-delay: 0.20s; }
+  .book-card:nth-child(5) { animation-delay: 0.25s; }
+
+  @keyframes cardReveal {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .book-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px;
+    height: 0;
+    background: var(--rust);
+    transition: height 0.3s;
+  }
+  .book-card:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.10); border-color: var(--rust-light); }
+  .book-card:hover::before { height: 100%; }
+
+  .card-number {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+    opacity: 0.7;
+  }
+
+  .card-genre {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 100px;
+    margin-bottom: 14px;
+  }
+
+  .book-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-bottom: 6px;
+    color: var(--ink);
+  }
+
+  .book-author {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 16px;
+    font-style: italic;
+  }
+
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .rating {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--gold);
+  }
+  .stars { letter-spacing: -2px; }
+
+  .similarity-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    margin-left: 16px;
+  }
+  .bar-track {
+    flex: 1;
+    height: 3px;
+    background: var(--tan);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    background: var(--rust);
+    border-radius: 2px;
+    transition: width 1s cubic-bezier(.4,0,.2,1);
+    width: 0;
+  }
+  .sim-pct {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    min-width: 32px;
+    text-align: right;
+  }
+
+  /* Genre colour coding */
+  .genre-Fantasy     { background: #f0e8ff; color: #6633cc; }
+  .genre-SciFi       { background: #e0f0ff; color: #1155cc; }
+  .genre-Mystery     { background: #ffe8e0; color: #993311; }
+  .genre-Adventure   { background: #e8f5e9; color: #2e7d32; }
+  .genre-Classic     { background: #fff8e0; color: #7c5c00; }
+  .genre-SelfHelp    { background: #e8f5f0; color: #2a6648; }
+
+  /* ── ALL BOOKS TABLE ── */
+  #allSection {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 48px 80px;
+  }
+
+  .section-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .section-sub {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 28px;
+    letter-spacing: 0.04em;
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin-bottom: 36px;
+  }
+
+  .book-shelf {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .shelf-item {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    background: white;
+    transition: all 0.2s;
+  }
+  .shelf-item:hover {
+    border-color: var(--rust-light);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+  }
+
+  .shelf-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+    line-height: 1.35;
+  }
+  .shelf-author { font-size: 0.72rem; color: var(--muted); font-style: italic; margin-bottom: 10px; }
+  .shelf-meta { display: flex; align-items: center; justify-content: space-between; }
+
+  /* ── EMPTY / ERROR STATES ── */
+  .empty-state {
+    text-align: center;
+    padding: 64px 32px;
+    color: var(--muted);
+  }
+  .empty-state .big { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state p { font-size: 0.9rem; }
+
+  /* ── MODAL ── */
+  #modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(15,14,12,0.6);
+    z-index: 500;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    backdrop-filter: blur(4px);
+  }
+  #modal.open { display: flex; }
+
+  .modal-box {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 40px;
+    max-width: 540px;
+    width: 100%;
+    position: relative;
+    animation: modalIn 0.3s cubic-bezier(.4,0,.2,1);
+  }
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.95) translateY(16px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 16px; right: 20px;
+    background: none; border: none;
+    font-size: 1.4rem;
+    cursor: pointer;
+    color: var(--muted);
+    line-height: 1;
+  }
+  .modal-genre-badge { margin-bottom: 16px; display: inline-block; }
+  .modal-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  .modal-author { font-size: 0.9rem; color: var(--muted); font-style: italic; margin-bottom: 20px; }
+  .modal-rating { font-size: 1rem; color: var(--gold); margin-bottom: 24px; }
+  .modal-desc { font-size: 0.9rem; line-height: 1.7; color: #555; margin-bottom: 28px; }
+  .modal-btn {
+    background: var(--rust);
+    color: white;
+    border: none;
+    padding: 12px 28px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .modal-btn:hover { background: #a84523; }
+
+  /* ── STATS ROW ── */
+  .stats-row {
+    display: flex;
+    gap: 32px;
+    justify-content: center;
+    padding: 36px 48px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 56px;
+    flex-wrap: wrap;
+  }
+  .stat { text-align: center; }
+  .stat-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--rust);
+    display: block;
+  }
+  .stat-label { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 640px) {
+    header { padding: 16px 20px; }
+    .hero { padding: 48px 20px 40px; }
+    #resultsSection, #allSection { padding: 0 20px 60px; }
+    .stats-row { padding: 28px 20px; gap: 20px; }
+    .books-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── SCROLL ANIMATION ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.5s, transform 0.5s;
+  }
+  .fade-in.visible { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">Page<span>Mind</span></div>
+  <div class="tagline">ML-Powered Book Discovery</div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-eyebrow">Content-Based Machine Learning</div>
+  <h1>Find books you'll <em>love</em><br>before you know you do</h1>
+  <p>Enter any book title and our algorithm analyses genre, style, and rating patterns to surface your next great read — instantly, in your browser.</p>
+
+  <div class="search-container">
+    <div class="search-wrap">
+      <input id="searchInput" type="text" placeholder="e.g. The Hobbit, Dune, Atomic Habits…" autocomplete="off" />
+      <button id="searchBtn">Find Similar →</button>
+    </div>
+    <div id="autocomplete"></div>
+  </div>
+
+  <div class="genre-row" id="genreRow"></div>
+</section>
+
+<!-- STATS -->
+<div class="stats-row">
+  <div class="stat"><span class="stat-num">50</span><span class="stat-label">Books</span></div>
+  <div class="stat"><span class="stat-num">6</span><span class="stat-label">Genres</span></div>
+  <div class="stat"><span class="stat-num">TF-IDF</span><span class="stat-label">Algorithm</span></div>
+  <div class="stat"><span class="stat-num">∞</span><span class="stat-label">Discoveries</span></div>
+</div>
+
+<!-- RESULTS -->
+<section id="resultsSection">
+  <div class="results-header">
+    <h2>Because you liked <em id="queriedTitle">–</em></h2>
+    <span class="match-label">— 5 picks</span>
+  </div>
+  <div class="books-grid" id="booksGrid"></div>
+</section>
+
+<!-- ALL BOOKS -->
+<section id="allSection">
+  <div class="section-title">The Full Shelf</div>
+  <div class="section-sub">50 books · Click any title to get recommendations</div>
+  <div class="divider"></div>
+  <div class="book-shelf" id="bookShelf"></div>
+</section>
+
+<!-- MODAL -->
+<div id="modal">
+  <div class="modal-box">
+    <button class="modal-close" id="modalClose">✕</button>
+    <span class="modal-genre-badge card-genre" id="modalGenre"></span>
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-author" id="modalAuthor"></div>
+    <div class="modal-rating" id="modalRating"></div>
+    <div class="modal-desc" id="modalDesc"></div>
+    <button class="modal-btn" id="modalRecommendBtn">Find similar books →</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  DATASET
+// ═══════════════════════════════════════════════════════
+const BOOKS = [
+  {t:"The Alchemist",a:"Paulo Coelho",g:"Adventure",r:4.7,d:"A mystical journey of self-discovery across the deserts of Egypt, following a young shepherd's quest for treasure and meaning."},
+  {t:"Harry Potter and the Sorcerer's Stone",a:"J.K. Rowling",g:"Fantasy",r:4.8,d:"A young orphan discovers he's a wizard and enters a world of magic, mystery, and dark forces at Hogwarts School."},
+  {t:"The Hobbit",a:"J.R.R. Tolkien",g:"Fantasy",r:4.7,d:"Bilbo Baggins, a homebody hobbit, is swept into an epic quest with thirteen dwarves and a wizard to reclaim a dragon-guarded mountain."},
+  {t:"Percy Jackson and the Lightning Thief",a:"Rick Riordan",g:"Fantasy",r:4.6,d:"A teenage boy discovers he's the son of a Greek god and embarks on a dangerous mission to prevent a war among the Olympians."},
+  {t:"Narnia: The Lion the Witch and the Wardrobe",a:"C.S. Lewis",g:"Fantasy",r:4.5,d:"Four siblings step through a magical wardrobe into the land of Narnia, where they must help defeat the White Witch."},
+  {t:"Eragon",a:"Christopher Paolini",g:"Fantasy",r:4.4,d:"A farm boy discovers a dragon egg and is thrust into a world of elves, dwarves, and evil kings in this epic fantasy debut."},
+  {t:"The Name of the Wind",a:"Patrick Rothfuss",g:"Fantasy",r:4.6,d:"The legendary wizard Kvothe narrates his own history — from his humble beginnings to his days at a magical university."},
+  {t:"A Wizard of Earthsea",a:"Ursula K. Le Guin",g:"Fantasy",r:4.3,d:"A young boy born with exceptional magical gifts learns the true nature of power and shadow at a school for wizards."},
+  {t:"The Hitchhiker's Guide to the Galaxy",a:"Douglas Adams",g:"Science Fiction",r:4.7,d:"Moments before Earth is demolished to make way for a bypass, Arthur Dent is swept into a hilarious cosmic adventure."},
+  {t:"Dune",a:"Frank Herbert",g:"Science Fiction",r:4.8,d:"On a desert planet holding the universe's most precious resource, a young noble navigates political intrigue and prophecy."},
+  {t:"Ender's Game",a:"Orson Scott Card",g:"Science Fiction",r:4.7,d:"A child prodigy is trained at a battle school in space to become humanity's greatest commander against an alien threat."},
+  {t:"The Martian",a:"Andy Weir",g:"Science Fiction",r:4.6,d:"After being stranded alone on Mars, an astronaut must science the hell out of his situation to survive until rescue arrives."},
+  {t:"Ready Player One",a:"Ernest Cline",g:"Science Fiction",r:4.5,d:"In a dystopian future, teenagers compete in a massive virtual reality treasure hunt that could change the real world forever."},
+  {t:"Foundation",a:"Isaac Asimov",g:"Science Fiction",r:4.7,d:"A mathematician predicts the fall of a galactic empire and devises a plan to preserve knowledge across the dark ages ahead."},
+  {t:"Neuromancer",a:"William Gibson",g:"Science Fiction",r:4.3,d:"A washed-up hacker is hired for one last job: pulling off the ultimate hack in cyberspace with a team of outcasts."},
+  {t:"The Hunger Games",a:"Suzanne Collins",g:"Adventure",r:4.6,d:"In a dystopian future, a teenage girl volunteers to fight in a televised death tournament to save her younger sister."},
+  {t:"Into the Wild",a:"Jon Krakauer",g:"Adventure",r:4.3,d:"The true story of a young man who gave away his savings and hitchhiked into the Alaskan wilderness seeking freedom."},
+  {t:"Life of Pi",a:"Yann Martel",g:"Adventure",r:4.5,d:"After a shipwreck, a young Indian boy finds himself stranded on a lifeboat with a Bengal tiger in the Pacific Ocean."},
+  {t:"Robinson Crusoe",a:"Daniel Defoe",g:"Adventure",r:4.0,d:"A shipwrecked sailor survives alone on a remote island for decades, building shelter, farming, and learning to endure."},
+  {t:"The Call of the Wild",a:"Jack London",g:"Adventure",r:4.2,d:"A domestic dog kidnapped to the Yukon Gold Rush is forced to adapt to the brutal wilderness and his primal instincts."},
+  {t:"Treasure Island",a:"Robert Louis Stevenson",g:"Adventure",r:4.1,d:"Young Jim Hawkins discovers a treasure map and sets sail on a dangerous voyage entangled with pirates and buried gold."},
+  {t:"Around the World in Eighty Days",a:"Jules Verne",g:"Adventure",r:4.3,d:"An eccentric English gentleman bets his entire fortune that he can circle the globe in just eighty days."},
+  {t:"The Da Vinci Code",a:"Dan Brown",g:"Mystery",r:4.4,d:"A Harvard professor unravels a secret society's ancient conspiracy through cryptic symbols hidden in famous artworks."},
+  {t:"Gone Girl",a:"Gillian Flynn",g:"Mystery",r:4.2,d:"On their wedding anniversary, a woman disappears and her husband becomes the prime suspect in a gripping psychological thriller."},
+  {t:"Sherlock Holmes: A Study in Scarlet",a:"Arthur Conan Doyle",g:"Mystery",r:4.6,d:"The legendary detective Sherlock Holmes makes his debut, solving a murder connected to a secret society's revenge plot."},
+  {t:"And Then There Were None",a:"Agatha Christie",g:"Mystery",r:4.7,d:"Ten strangers are invited to an isolated island, then killed one by one by an unknown murderer with no way to escape."},
+  {t:"The Girl with the Dragon Tattoo",a:"Stieg Larsson",g:"Mystery",r:4.5,d:"A disgraced journalist and a brilliant hacker team up to investigate a decades-old disappearance in a wealthy Swedish family."},
+  {t:"Big Little Lies",a:"Liane Moriarty",g:"Mystery",r:4.3,d:"Behind the glamour of a coastal town, three women's lives intersect around a school fundraiser that ends in murder."},
+  {t:"In the Woods",a:"Tana French",g:"Mystery",r:4.2,d:"A detective investigating a child's murder in the woods near Dublin finds disturbing echoes of his own childhood trauma."},
+  {t:"The Silent Patient",a:"Alex Michaelides",g:"Mystery",r:4.5,d:"A famous painter shoots her husband five times, then never speaks again — a criminal therapist becomes obsessed with why."},
+  {t:"To Kill a Mockingbird",a:"Harper Lee",g:"Classic",r:4.8,d:"Through a child's eyes, the injustice and grace of a 1930s Alabama town comes alive as her father defends a Black man accused of a crime."},
+  {t:"1984",a:"George Orwell",g:"Classic",r:4.7,d:"In a totalitarian future, a government worker begins a forbidden love affair and secret rebellion against an all-seeing state."},
+  {t:"Pride and Prejudice",a:"Jane Austen",g:"Classic",r:4.6,d:"The witty Elizabeth Bennet navigates society, family pressure, and her own prejudice while falling for the proud Mr. Darcy."},
+  {t:"The Great Gatsby",a:"F. Scott Fitzgerald",g:"Classic",r:4.2,d:"In Jazz Age New York, a mysterious millionaire throws lavish parties to win back the woman he lost to the American Dream."},
+  {t:"Brave New World",a:"Aldous Huxley",g:"Classic",r:4.5,d:"A perfectly engineered utopia where everyone is happy through conditioning and drugs — until one man refuses to conform."},
+  {t:"Of Mice and Men",a:"John Steinbeck",g:"Classic",r:4.4,d:"Two displaced migrant workers dream of owning their own farm during the Great Depression in this devastating novella."},
+  {t:"Jane Eyre",a:"Charlotte Bronte",g:"Classic",r:4.5,d:"An orphaned governess finds passion and independence at a mysterious manor, but dark secrets threaten everything."},
+  {t:"Wuthering Heights",a:"Emily Bronte",g:"Classic",r:4.3,d:"A brooding love story of obsession and revenge across generations set against the wild Yorkshire moors."},
+  {t:"Crime and Punishment",a:"Fyodor Dostoevsky",g:"Classic",r:4.6,d:"A destitute student commits a murder he's convinced is justified, then spirals into guilt, paranoia, and redemption."},
+  {t:"Anna Karenina",a:"Leo Tolstoy",g:"Classic",r:4.5,d:"A Russian noblewoman's passionate affair with a cavalry officer tears apart her family and society in 19th-century Russia."},
+  {t:"Atomic Habits",a:"James Clear",g:"Self-Help",r:4.8,d:"A practical framework for building good habits and breaking bad ones using the science of tiny marginal improvements."},
+  {t:"The 7 Habits of Highly Effective People",a:"Stephen Covey",g:"Self-Help",r:4.6,d:"A principle-centered approach to personal and professional effectiveness that has changed millions of lives since 1989."},
+  {t:"How to Win Friends and Influence People",a:"Dale Carnegie",g:"Self-Help",r:4.5,d:"Timeless techniques for building relationships, inspiring cooperation, and winning people to your way of thinking."},
+  {t:"Think and Grow Rich",a:"Napoleon Hill",g:"Self-Help",r:4.4,d:"After studying 500 successful people over 20 years, Hill distills the 13 principles behind achieving wealth and success."},
+  {t:"The Power of Now",a:"Eckhart Tolle",g:"Self-Help",r:4.4,d:"A guide to spiritual enlightenment that reveals how living in the present moment is the key to ending suffering."},
+  {t:"Mindset",a:"Carol S. Dweck",g:"Self-Help",r:4.6,d:"Groundbreaking research on how our beliefs about our own abilities shape success in every area of life."},
+  {t:"Deep Work",a:"Cal Newport",g:"Self-Help",r:4.6,d:"Rules for focused success in a distracted world: the ability to concentrate without distraction is the new superpower."},
+  {t:"Ikigai",a:"Hector Garcia",g:"Self-Help",r:4.3,d:"The Japanese secret to a long and happy life — finding the intersection of what you love, what you're good at, and what the world needs."},
+  {t:"The Subtle Art of Not Giving a F*ck",a:"Mark Manson",g:"Self-Help",r:4.4,d:"A counterintuitive approach to living a good life — stop trying to be positive all the time and face reality head on."},
+  {t:"Rich Dad Poor Dad",a:"Robert Kiyosaki",g:"Self-Help",r:4.3,d:"What the rich teach their kids about money that the poor and middle class do not — a personal finance classic."},
+];
+
+// ═══════════════════════════════════════════════════════
+//  ML ENGINE — TF-IDF + COSINE SIMILARITY (in JS)
+// ═══════════════════════════════════════════════════════
+function buildFeatures(book) {
+  // Combine genre + rating bucket + author words for richer matching
+  const ratingBucket = book.r >= 4.7 ? 'toprated excellent' :
+                       book.r >= 4.5 ? 'highrated great' :
+                       book.r >= 4.3 ? 'wellrated good' : 'rated';
+  const authorWords = book.a.toLowerCase().replace(/[^a-z\s]/g,'');
+  return `${book.g.toLowerCase()} ${book.g.toLowerCase()} ${ratingBucket} ${authorWords}`;
+}
+
+function tokenize(text) {
+  return text.toLowerCase().split(/\s+/).filter(t => t.length > 1);
+}
+
+function buildVocab(docs) {
+  const vocab = new Set();
+  docs.forEach(d => tokenize(d).forEach(t => vocab.add(t)));
+  return [...vocab];
+}
+
+function tf(tokens, term) {
+  const count = tokens.filter(t => t === term).length;
+  return count / tokens.length;
+}
+
+function idf(docs, term) {
+  const count = docs.filter(d => tokenize(d).includes(term)).length;
+  return count === 0 ? 0 : Math.log((docs.length + 1) / (count + 1)) + 1;
+}
+
+function tfidfVector(doc, vocab, docs) {
+  const tokens = tokenize(doc);
+  return vocab.map(term => tf(tokens, term) * idf(docs, term));
+}
+
+function cosineSim(a, b) {
+  let dot = 0, ma = 0, mb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    ma  += a[i] * a[i];
+    mb  += b[i] * b[i];
+  }
+  const denom = Math.sqrt(ma) * Math.sqrt(mb);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+// Pre-compute everything once
+const FEATURES = BOOKS.map(buildFeatures);
+const VOCAB    = buildVocab(FEATURES);
+const VECTORS  = FEATURES.map(f => tfidfVector(f, VOCAB, FEATURES));
+
+function recommend(bookIndex, n = 5) {
+  const base = VECTORS[bookIndex];
+  return BOOKS
+    .map((b, i) => ({ book: b, idx: i, score: cosineSim(base, VECTORS[i]) }))
+    .filter(x => x.idx !== bookIndex)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, n);
+}
+
+function findBook(query) {
+  const q = query.toLowerCase();
+  return BOOKS.findIndex(b => b.t.toLowerCase().includes(q));
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════
+const GENRE_COLORS = {
+  Fantasy: 'genre-Fantasy', 'Science Fiction': 'genre-SciFi',
+  Mystery: 'genre-Mystery', Adventure: 'genre-Adventure',
+  Classic: 'genre-Classic', 'Self-Help': 'genre-SelfHelp'
+};
+
+function genreClass(g) { return GENRE_COLORS[g] || ''; }
+
+function stars(r) {
+  const full = Math.round(r);
+  return '★'.repeat(full) + '☆'.repeat(5 - full);
+}
+
+function buildCard(result, rank) {
+  const { book, score } = result;
+  const pct = Math.round(score * 100);
+  const div = document.createElement('div');
+  div.className = 'book-card';
+  div.innerHTML = `
+    <div class="card-number">0${rank}</div>
+    <span class="card-genre ${genreClass(book.g)}">${book.g}</span>
+    <div class="book-title">${book.t}</div>
+    <div class="book-author">by ${book.a}</div>
+    <div class="card-footer">
+      <div class="rating">
+        <span class="stars">${stars(book.r)}</span>
+        <span>${book.r}</span>
+      </div>
+      <div class="similarity-bar">
+        <div class="bar-track"><div class="bar-fill" data-pct="${pct}"></div></div>
+        <span class="sim-pct">${pct}%</span>
+      </div>
+    </div>
+  `;
+  div.addEventListener('click', () => openModal(BOOKS.indexOf(book)));
+  return div;
+}
+
+function animateBars() {
+  setTimeout(() => {
+    document.querySelectorAll('.bar-fill').forEach(bar => {
+      bar.style.width = bar.dataset.pct + '%';
+    });
+  }, 200);
+}
+
+function showResults(idx) {
+  const book = BOOKS[idx];
+  const recs = recommend(idx);
+
+  document.getElementById('queriedTitle').textContent = book.t;
+
+  const grid = document.getElementById('booksGrid');
+  grid.innerHTML = '';
+  recs.forEach((r, i) => grid.appendChild(buildCard(r, i + 1)));
+  animateBars();
+
+  const sec = document.getElementById('resultsSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ═══════════════════════════════════════════════════════
+//  MODAL
+// ═══════════════════════════════════════════════════════
+let currentModalIdx = -1;
+
+function openModal(idx) {
+  const book = BOOKS[idx];
+  currentModalIdx = idx;
+  document.getElementById('modalGenre').className = `card-genre ${genreClass(book.g)}`;
+  document.getElementById('modalGenre').textContent = book.g;
+  document.getElementById('modalTitle').textContent = book.t;
+  document.getElementById('modalAuthor').textContent = 'by ' + book.a;
+  document.getElementById('modalRating').textContent = stars(book.r) + '  ' + book.r;
+  document.getElementById('modalDesc').textContent = book.d;
+  document.getElementById('modal').classList.add('open');
+}
+
+document.getElementById('modalClose').addEventListener('click', () => {
+  document.getElementById('modal').classList.remove('open');
+});
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal'))
+    document.getElementById('modal').classList.remove('open');
+});
+document.getElementById('modalRecommendBtn').addEventListener('click', () => {
+  document.getElementById('modal').classList.remove('open');
+  showResults(currentModalIdx);
+});
+
+// ═══════════════════════════════════════════════════════
+//  SEARCH
+// ═══════════════════════════════════════════════════════
+const input = document.getElementById('searchInput');
+const acBox = document.getElementById('autocomplete');
+
+function doSearch(query) {
+  if (!query.trim()) return;
+  const idx = findBook(query.trim());
+  if (idx === -1) {
+    document.getElementById('booksGrid').innerHTML =
+      `<div class="empty-state" style="grid-column:1/-1">
+        <div class="big">📭</div>
+        <p>No book found matching "<strong>${query}</strong>".<br>Try another title or click a book from the shelf below.</p>
+      </div>`;
+    document.getElementById('resultsSection').style.display = 'block';
+    document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth' });
+  } else {
+    showResults(idx);
+  }
+  acBox.style.display = 'none';
+}
+
+document.getElementById('searchBtn').addEventListener('click', () => doSearch(input.value));
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch(input.value);
+});
+
+// Autocomplete
+input.addEventListener('input', () => {
+  const q = input.value.toLowerCase().trim();
+  if (q.length < 2) { acBox.style.display = 'none'; return; }
+  const matches = BOOKS.filter(b => b.t.toLowerCase().includes(q)).slice(0, 6);
+  if (!matches.length) { acBox.style.display = 'none'; return; }
+  acBox.innerHTML = matches.map(b =>
+    `<div class="ac-item" data-title="${b.t}">
+      <span>${b.t}</span>
+      <span class="ac-genre">${b.g}</span>
+    </div>`
+  ).join('');
+  acBox.style.display = 'block';
+  acBox.querySelectorAll('.ac-item').forEach(el => {
+    el.addEventListener('click', () => {
+      input.value = el.dataset.title;
+      acBox.style.display = 'none';
+      doSearch(el.dataset.title);
+    });
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-container')) acBox.style.display = 'none';
+});
+
+// ═══════════════════════════════════════════════════════
+//  GENRE PILLS FILTER
+// ═══════════════════════════════════════════════════════
+const GENRES = [...new Set(BOOKS.map(b => b.g))];
+const genreRow = document.getElementById('genreRow');
+
+genreRow.innerHTML = ['All', ...GENRES].map(g =>
+  `<button class="genre-pill${g==='All'?' active':''}" data-genre="${g}">${g}</button>`
+).join('');
+
+genreRow.addEventListener('click', e => {
+  const btn = e.target.closest('.genre-pill');
+  if (!btn) return;
+  genreRow.querySelectorAll('.genre-pill').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  const genre = btn.dataset.genre;
+  renderShelf(genre === 'All' ? BOOKS : BOOKS.filter(b => b.g === genre));
+});
+
+// ═══════════════════════════════════════════════════════
+//  FULL SHELF
+// ═══════════════════════════════════════════════════════
+function renderShelf(books) {
+  const shelf = document.getElementById('bookShelf');
+  shelf.innerHTML = books.map((b, i) => `
+    <div class="shelf-item" data-idx="${BOOKS.indexOf(b)}">
+      <div class="shelf-title">${b.t}</div>
+      <div class="shelf-author">by ${b.a}</div>
+      <div class="shelf-meta">
+        <span class="card-genre ${genreClass(b.g)}" style="font-size:0.62rem;padding:2px 8px">${b.g}</span>
+        <span style="font-size:0.75rem;color:var(--gold)">${stars(b.r)} ${b.r}</span>
+      </div>
+    </div>
+  `).join('');
+  shelf.querySelectorAll('.shelf-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.idx);
+      showResults(idx);
+    });
+  });
+}
+
+renderShelf(BOOKS);
+
+// ═══════════════════════════════════════════════════════
+//  SCROLL OBSERVER
+// ═══════════════════════════════════════════════════════
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.1 });
+document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
+</script>
+</body>
+</html>
